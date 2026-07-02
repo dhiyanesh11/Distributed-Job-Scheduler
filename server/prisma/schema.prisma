@@ -1,0 +1,148 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         String    @default("ADMIN") // ADMIN, VIEWER
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  projects     Project[]
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  queues      Queue[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Queue {
+  id               String       @id @default(uuid())
+  name             String
+  priority         Int          @default(1) // 1 = Low, 2 = Medium, 3 = High
+  concurrencyLimit Int          @default(5)
+  status           String       @default("ACTIVE") // ACTIVE, PAUSED
+  projectId        String
+  project          Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  jobs             Job[]
+  retryPolicyId    String?
+  retryPolicy      RetryPolicy? @relation(fields: [retryPolicyId], references: [id])
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([projectId, name])
+}
+
+model RetryPolicy {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  strategy     String   @default("FIXED") // FIXED, LINEAR, EXPONENTIAL
+  delaySeconds Int      @default(5)
+  maxRetries   Int      @default(3)
+  queues       Queue[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Job {
+  id                 String         @id @default(uuid())
+  queueId            String
+  queue              Queue          @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  status             String         @default("QUEUED") // QUEUED, SCHEDULED, CLAIMED, RUNNING, COMPLETED, FAILED, CANCELLED
+  type               String         @default("IMMEDIATE") // IMMEDIATE, DELAYED, SCHEDULED, RECURRING, BATCH
+  payload            String         // JSON String
+  cronExpression     String?
+  runAt              DateTime?      // For delayed, scheduled, and recurring jobs
+  claimToken         String?
+  claimedByWorkerId  String?
+  worker             Worker?        @relation(fields: [claimedByWorkerId], references: [id])
+  retryCount         Int            @default(0)
+  maxRetries         Int            @default(3)
+  batchId            String?
+  batch              Batch?         @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  executions         JobExecution[]
+  logs               JobLog[]
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  // Workflow Dependencies
+  dependsOnJobId     String?
+  dependsOn          Job?           @relation("JobDependencies", fields: [dependsOnJobId], references: [id], onDelete: SetNull)
+  dependentJobs      Job[]          @relation("JobDependencies")
+
+  // Failure Analysis
+  failureSummary     String?
+
+  @@index([status, runAt])
+}
+
+model JobExecution {
+  id            String   @id @default(uuid())
+  jobId         String
+  job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  workerId      String
+  status        String   // SUCCESS, FAILED
+  error         String?
+  durationMs    Int
+  startedAt     DateTime
+  endedAt       DateTime
+  attemptNumber Int
+}
+
+model Worker {
+  id               String            @id @default(uuid())
+  name             String
+  status           String            @default("ACTIVE") // ACTIVE, INACTIVE
+  lastHeartbeatAt  DateTime          @default(now())
+  hostname         String
+  concurrency      Int
+  runningJobsCount Int               @default(0)
+  jobs             Job[]
+  heartbeats       WorkerHeartbeat[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+}
+
+model WorkerHeartbeat {
+  id          String   @id @default(uuid())
+  workerId    String
+  worker      Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  timestamp   DateTime @default(now())
+  cpuUsage    Float
+  memoryUsage Float
+  activeJobs  Int
+}
+
+model JobLog {
+  id        String   @id @default(uuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  level     String   @default("INFO") // INFO, WARN, ERROR
+  message   String
+  timestamp DateTime @default(now())
+}
+
+model Batch {
+  id            String   @id @default(uuid())
+  name          String
+  status        String   @default("PENDING") // PENDING, RUNNING, COMPLETED, FAILED
+  totalJobs     Int      @default(0)
+  completedJobs Int      @default(0)
+  failedJobs    Int      @default(0)
+  jobs          Job[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
