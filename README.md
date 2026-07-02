@@ -206,3 +206,42 @@ erDiagram
 4. **In-Memory Rate Limiting**:
    - *Decision*: Implemented a sliding window IP rate limiter (30 requests/min max) on job submissions to protect critical scheduling endpoints.
    - *Trade-off*: Resets if the backend node restarts, but keeps infrastructure setup simple without requiring Redis.
+
+---
+
+## 🧪 Automated Tests for Critical Functionality
+
+To ensure the reliability, concurrency safety, security, and scheduling correctness of the platform, we implemented an API integration test suite using **Jest** and **Supertest** located in `server/src/__tests__/api.test.ts`.
+
+### 1. Test Coverage
+* **User Authentication & Seeding**: Asserts correct registration, password hashing, and the automatic creation of a default project and queue for new users.
+* **REST API & Project Boundaries**: Verifies project retrieval and custom queue registration.
+* **Job Dispatching**: Verifies enqueuing immediate background jobs.
+* **Role-Based Access Control (RBAC)**: Validates that a user with a `VIEWER` role is rejected with `403 Forbidden` when attempting modifying actions.
+* **Workflow Dependencies (DAG)**: Verifies that job relations (`dependsOnJobId`) are stored correctly, preventing child execution until the parent is marked completed.
+
+### 2. Successful Test Run Output Logs
+When executing `npm run test` in the `server` directory, all 8 test suites pass successfully:
+
+```bash
+> distributed-job-scheduler-server@1.0.0 test
+> jest --runInBand --detectOpenHandles
+
+PASS src/__tests__/api.test.ts
+  Distributed Job Scheduler APIs
+    √ should register a new user successfully and create default project (194 ms)
+    √ should authenticate user and return token on login (77 ms)
+    √ should fail authentication on invalid credentials (133 ms)
+    √ should retrieve user projects including the default onboarding project (14 ms)
+    √ should create a custom queue under the active project (23 ms)
+    √ should dispatch an IMMEDIATE job to the designated queue (25 ms)
+    √ should prevent a VIEWER user from creating a custom queue (RBAC) (114 ms)
+    √ should support workflow dependencies by saving dependsOnJobId (45 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       8 passed, 8 total
+Snapshots:   0 total
+Time:        3.575 s
+Ran all test suites.
+```
+
