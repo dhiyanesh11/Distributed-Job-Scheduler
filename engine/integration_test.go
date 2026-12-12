@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 func integrationApp(t *testing.T) *app {
@@ -21,7 +20,7 @@ func integrationApp(t *testing.T) *app {
 	if dsn == "" {
 		t.Skip("set TEST_DATABASE_URL to run PostgreSQL integration tests")
 	}
-	db, err := sql.Open("pgx", dsn)
+	db, err := openDatabase(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

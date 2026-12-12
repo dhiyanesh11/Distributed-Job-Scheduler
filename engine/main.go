@@ -21,7 +21,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 //go:embed migrations/*.sql
@@ -76,7 +77,7 @@ func main() {
 	if dsn == "" {
 		dsn = "postgres://workflow:local-dev-only@localhost:5432/workflow?sslmode=disable"
 	}
-	db, err := sql.Open("pgx", dsn)
+	db, err := openDatabase(dsn)
 	if err != nil {
 		slog.Error("open database", "error", err)
 		os.Exit(1)
@@ -135,6 +136,9 @@ func main() {
 }
 
 func applyMigrations(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, `CREATE SCHEMA IF NOT EXISTS engine`); err != nil {
+		return err
+	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS engine_schema_migrations(version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`); err != nil {
 		return err
 	}
@@ -179,6 +183,15 @@ func applyMigrations(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return tx.Commit()
+}
+
+func openDatabase(dsn string) (*sql.DB, error) {
+	config, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	config.RuntimeParams["search_path"] = "engine,public"
+	return sql.OpenDB(stdlib.GetConnector(*config)), nil
 }
 
 func (a *app) submit(w http.ResponseWriter, r *http.Request) {
