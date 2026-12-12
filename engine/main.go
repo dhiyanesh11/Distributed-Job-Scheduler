@@ -654,7 +654,7 @@ func (a *app) claim(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "workflow claim update failed")
 		return
 	}
-	if _, err = tx.ExecContext(r.Context(), `INSERT INTO events(workflow_id,task_id,event_type,attempt,payload) VALUES($1,$2,'TASK_CLAIMED',$3,jsonb_build_object('workerId',$4,'fencingToken',$5))`, workflow, id, attempt, worker, fence); err != nil {
+	if _, err = tx.ExecContext(r.Context(), `INSERT INTO events(workflow_id,task_id,event_type,attempt,payload) VALUES($1,$2,'TASK_CLAIMED',$3,jsonb_build_object('workerId',$4::text,'fencingToken',$5::bigint))`, workflow, id, attempt, worker, fence); err != nil {
 		slog.Error("record task claim event", "error", err)
 		writeError(w, 500, "claim event persistence failed")
 		return
@@ -781,7 +781,7 @@ func (a *app) fail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "task failure update failed")
 		return
 	}
-	_, _ = tx.ExecContext(r.Context(), `INSERT INTO events(workflow_id,task_id,event_type,attempt,payload) VALUES($1,$2,$3,$4,jsonb_build_object('error',$5))`, workflow, id, status, attempt, d.Error)
+	_, _ = tx.ExecContext(r.Context(), `INSERT INTO events(workflow_id,task_id,event_type,attempt,payload) VALUES($1,$2,$3,$4,jsonb_build_object('error',$5::text))`, workflow, id, status, attempt, d.Error)
 	if status == "FAILED" {
 		blockDescendants(tx, r.Context(), workflow, id)
 	}
