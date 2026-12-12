@@ -42,7 +42,7 @@ func integrationApp(t *testing.T) *app {
 func seedOneTask(t *testing.T, a *app, status string, attempts int, lease time.Time) (string, string) {
 	t.Helper()
 	wf, task, worker := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	_, err := a.db.Exec(`INSERT INTO workflows(id,project_id,name,idempotency_key,definition_hash,status) VALUES($1,'test-project','integration',concat('key-',$1::text),'hash','RUNNING')`, wf)
+	_, err := a.db.Exec(`INSERT INTO workflows(id,project_id,name,idempotency_key,definition_hash,status) VALUES($1,'test-project','integration',$2,'hash','RUNNING')`, wf, "key-"+wf)
 	if err != nil {
 		t.Fatal(err)
 	}
