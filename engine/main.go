@@ -649,9 +649,18 @@ func (a *app) claim(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "task claim failed")
 		return
 	}
-	_, _ = tx.ExecContext(r.Context(), `UPDATE workflows SET status='RUNNING',started_at=COALESCE(started_at,now()) WHERE id=$1 AND status='PENDING'`, workflow)
-	_, _ = tx.ExecContext(r.Context(), `INSERT INTO events(workflow_id,task_id,event_type,attempt,payload) VALUES($1,$2,'TASK_CLAIMED',$3,jsonb_build_object('workerId',$4,'fencingToken',$5))`, workflow, id, attempt, worker, fence)
+	if _, err = tx.ExecContext(r.Context(), `UPDATE workflows SET status='RUNNING',started_at=COALESCE(started_at,now()) WHERE id=$1 AND status='PENDING'`, workflow); err != nil {
+		slog.Error("update workflow after task claim", "error", err)
+		writeError(w, 500, "workflow claim update failed")
+		return
+	}
+	if _, err = tx.ExecContext(r.Context(), `INSERT INTO events(workflow_id,task_id,event_type,attempt,payload) VALUES($1,$2,'TASK_CLAIMED',$3,jsonb_build_object('workerId',$4,'fencingToken',$5))`, workflow, id, attempt, worker, fence); err != nil {
+		slog.Error("record task claim event", "error", err)
+		writeError(w, 500, "claim event persistence failed")
+		return
+	}
 	if err = tx.Commit(); err != nil {
+		slog.Error("commit task claim", "error", err)
 		writeError(w, 500, "claim commit failed")
 		return
 	}
