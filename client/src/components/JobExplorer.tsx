@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, XCircle, Search, Filter, RefreshCw, Calendar, Clock, Database, Plus, Terminal } from 'lucide-react';
+import { API_BASE } from '../api';
 
 interface JobExplorerProps {
   token: string;
@@ -52,7 +53,7 @@ export const JobExplorer: React.FC<JobExplorerProps> = ({ token, projectId, user
       if (queueFilter) queryParams.append('queueId', queueFilter);
       if (searchTerm) queryParams.append('search', searchTerm);
 
-      const res = await fetch(`http://localhost:5000/api/jobs?${queryParams.toString()}`, {
+      const res = await fetch(`${API_BASE}/api/jobs?${queryParams.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load jobs');
@@ -68,7 +69,7 @@ export const JobExplorer: React.FC<JobExplorerProps> = ({ token, projectId, user
 
   const fetchQueues = async () => {
     try {
-      const res = await fetch(`http://localhost:5000/api/queues?projectId=${projectId}`, {
+      const res = await fetch(`${API_BASE}/api/queues?projectId=${projectId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -98,7 +99,7 @@ export const JobExplorer: React.FC<JobExplorerProps> = ({ token, projectId, user
     setSelectedJob(job);
     setLogsLoading(true);
     try {
-      const res = await fetch(`http://localhost:5000/api/jobs/${job.id}`, {
+      const res = await fetch(`${API_BASE}/api/jobs/${job.id}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load job details');
@@ -116,7 +117,7 @@ export const JobExplorer: React.FC<JobExplorerProps> = ({ token, projectId, user
     e.stopPropagation();
     setError('');
     try {
-      const res = await fetch(`http://localhost:5000/api/jobs/${jobId}/retry`, {
+      const res = await fetch(`${API_BASE}/api/jobs/${jobId}/retry`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -136,7 +137,7 @@ export const JobExplorer: React.FC<JobExplorerProps> = ({ token, projectId, user
     e.stopPropagation();
     setError('');
     try {
-      const res = await fetch(`http://localhost:5000/api/jobs/${jobId}/cancel`, {
+      const res = await fetch(`${API_BASE}/api/jobs/${jobId}/cancel`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -173,7 +174,7 @@ export const JobExplorer: React.FC<JobExplorerProps> = ({ token, projectId, user
     }
 
     try {
-      const res = await fetch(`http://localhost:5000/api/jobs`, {
+      const res = await fetch(`${API_BASE}/api/jobs`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

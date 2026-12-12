@@ -1,7 +1,7 @@
 {
-  "name": "distributed-job-scheduler",
+  "name": "durable-workflow-orchestrator",
   "version": "1.0.0",
-  "description": "Distributed Job Scheduler platform with a dashboard and workers",
+  "description": "Durable distributed DAG workflow orchestration engine",
   "main": "index.js",
   "scripts": {
     "install:all": "npm install && npm install --prefix server && npm install --prefix client",
@@ -9,7 +9,10 @@
     "dev:client": "npm run dev --prefix client",
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "worker": "npm run worker --prefix server",
-    "test": "npm run test --prefix server"
+    "test": "npm run test --prefix server",
+    "compose:up": "docker compose up --build --scale worker=2",
+    "compose:down": "docker compose down",
+    "compose:logs": "docker compose logs -f"
   },
   "dependencies": {
     "concurrently": "^8.2.2"

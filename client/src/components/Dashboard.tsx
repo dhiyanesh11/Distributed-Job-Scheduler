@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, Users, CheckCircle, Clock, Server, Terminal, ArrowRight } from 'lucide-react';
+import { API_BASE } from '../api';
 
 interface DashboardProps {
   token: string;
@@ -8,7 +9,7 @@ interface DashboardProps {
   onNavigateToJobs: () => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ token, projectId, userRole, onNavigateToJobs }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ token, projectId, onNavigateToJobs }) => {
   const [stats, setStats] = useState<any>(null);
   const [workers, setWorkers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -17,7 +18,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, projectId, userRole
   const fetchData = async () => {
     try {
       // 1. Fetch dashboard metrics
-      const statsRes = await fetch(`http://localhost:5000/api/dashboard/stats?projectId=${projectId}`, {
+      const statsRes = await fetch(`${API_BASE}/api/dashboard/stats?projectId=${projectId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!statsRes.ok) throw new Error('Failed to load statistics');
@@ -25,7 +26,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, projectId, userRole
       setStats(statsData);
 
       // 2. Fetch workers list
-      const workersRes = await fetch(`http://localhost:5000/api/dashboard/workers`, {
+      const workersRes = await fetch(`${API_BASE}/api/workers`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!workersRes.ok) throw new Error('Failed to load workers');
@@ -44,7 +45,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, projectId, userRole
     fetchData();
 
     // Connect to Server-Sent Events stream for real-time updates
-    const eventSource = new EventSource(`http://localhost:5000/api/dashboard/stream?projectId=${projectId}&token=${token}`);
+    const eventSource = new EventSource(`${API_BASE}/api/dashboard/stream?projectId=${projectId}&token=${token}`);
 
     eventSource.onmessage = (event) => {
       try {
@@ -208,7 +209,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, projectId, userRole
               <h2 style={styles.panelTitle}><Server size={20} color="#00f2fe" /> Active Worker Nodes</h2>
             </div>
             {workers.length === 0 ? (
-              <p style={styles.emptyText}>No workers registered. Start a worker node using command: <br /><code>npm run worker -- --name=Worker-1</code></p>
+              <p style={styles.emptyText}>No workers registered. Start the local stack with <br /><code>docker compose up --build --scale worker=2</code></p>
             ) : (
               <div style={styles.workerList}>
                 {workers.map((worker) => (

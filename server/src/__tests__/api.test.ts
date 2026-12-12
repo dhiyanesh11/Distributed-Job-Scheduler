@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import app from '../server';
 import prisma from '../db';
 import { schedulerService } from '../services/scheduler';

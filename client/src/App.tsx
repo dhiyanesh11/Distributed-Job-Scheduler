@@ -3,14 +3,17 @@ import { Auth } from './components/Auth';
 import { Dashboard } from './components/Dashboard';
 import { QueueManager } from './components/QueueManager';
 import { JobExplorer } from './components/JobExplorer';
-import { Cpu, LayoutDashboard, Sliders, Database, LogOut, Briefcase, ChevronDown } from 'lucide-react';
+import { Cpu, LayoutDashboard, Sliders, Database, LogOut, Briefcase, ChevronDown, GitBranch } from 'lucide-react';
+import { WorkflowExplorer } from './components/WorkflowExplorer';
+import { API_BASE } from './api';
 
 export const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(localStorage.getItem('scheduler_token'));
   const [user, setUser] = useState<any>(JSON.parse(localStorage.getItem('scheduler_user') || 'null'));
   const [projects, setProjects] = useState<any[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'overview' | 'queues' | 'jobs'>('overview');
+  const [engineOnline, setEngineOnline] = useState(false);
+  const [activeTab, setActiveTab] = useState<'overview' | 'queues' | 'jobs' | 'workflows'>('overview');
   const [showProjectDropdown, setShowProjectDropdown] = useState(false);
 
   useEffect(() => {
@@ -19,9 +22,19 @@ export const App: React.FC = () => {
     }
   }, [token]);
 
+  useEffect(() => {
+    const checkEngine = async () => {
+      try { const response = await fetch(`${API_BASE}/health`); setEngineOnline(response.ok); }
+      catch { setEngineOnline(false); }
+    };
+    checkEngine();
+    const timer = window.setInterval(checkEngine, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const fetchProjects = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/projects', {
+      const res = await fetch(`${API_BASE}/api/projects`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -68,7 +81,7 @@ export const App: React.FC = () => {
           <div style={styles.logoCircle}>
             <Cpu size={20} color="#00f2fe" />
           </div>
-          <span style={styles.logoText}>Codity Scheduler</span>
+          <span style={styles.logoText}>Durable Workflow Engine</span>
         </div>
 
         <nav style={styles.navigation}>
@@ -103,6 +116,11 @@ export const App: React.FC = () => {
           >
             <Database size={18} />
             <span>Job Explorer</span>
+          </button>
+
+          <button style={{ ...styles.navBtn, ...(activeTab === 'workflows' ? styles.activeNavBtn : {}) }} onClick={() => setActiveTab('workflows')}>
+            <GitBranch size={18} />
+            <span>Workflows</span>
           </button>
         </nav>
 
@@ -154,8 +172,8 @@ export const App: React.FC = () => {
           </div>
 
           <div style={styles.headerStatus}>
-            <span style={styles.pulseDot}></span>
-            <span style={{ fontSize: '0.85rem', color: '#9ca3af' }}>Engine status: Online</span>
+            <span style={{ ...styles.pulseDot, background: engineOnline ? '#10b981' : '#ef4444', boxShadow: engineOnline ? '0 0 8px #10b981' : '0 0 8px #ef4444' }}></span>
+            <span style={{ fontSize: '0.85rem', color: '#9ca3af' }}>Engine status: {engineOnline ? 'Online' : 'Unavailable'}</span>
           </div>
         </header>
 
@@ -176,6 +194,9 @@ export const App: React.FC = () => {
               )}
               {activeTab === 'jobs' && (
                 <JobExplorer token={token} projectId={activeProjectId} userRole={user.role} />
+              )}
+              {activeTab === 'workflows' && (
+                <WorkflowExplorer token={token} projectId={activeProjectId} userRole={user.role} />
               )}
             </>
           ) : (

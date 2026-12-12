@@ -1,0 +1,57 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: workflow
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: workflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workflow -d workflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://workflow:ci-password@localhost:5432/workflow?schema=public
+      JWT_SECRET: ci-only-secret-for-tests
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgresql://workflow:ci-password@localhost:5432/workflow?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: engine/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+      - name: Go tests and build
+        working-directory: engine
+        run: go test ./... && go build ./...
+      - name: Install API dependencies
+        run: npm ci --prefix server
+      - name: Generate Prisma client and apply migrations
+        run: npm run prisma:generate --prefix server && npm run prisma:deploy --prefix server
+      - name: API tests and build
+        run: npm test --prefix server && npm run build --prefix server
+      - name: Install and build dashboard
+        run: npm ci --prefix client && npm run build --prefix client
+      - name: Validate Compose deployment images
+        run: docker compose config --quiet && docker compose build
