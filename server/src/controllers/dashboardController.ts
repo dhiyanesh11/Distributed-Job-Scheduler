@@ -41,12 +41,19 @@ export const getStats = async (req: AuthRequest, res: Response) => {
 
     // 2. Active Workers (Heartbeat in last 15 seconds)
     const workerThreshold = new Date(Date.now() - 15000);
-    const activeWorkersCount = await prisma.worker.count({
+    let activeWorkersCount = await prisma.worker.count({
       where: {
         status: 'ACTIVE',
         lastHeartbeatAt: { gte: workerThreshold },
       },
     });
+    try {
+      const engine = await fetch(`${(process.env.ENGINE_URL || 'http://localhost:7000').replace(/\/$/, '')}/internal/workers`, { signal: AbortSignal.timeout(3000) });
+      if (engine.ok) {
+        const goWorkers = await engine.json() as Array<{ status: string }>;
+        activeWorkersCount = goWorkers.filter(worker => worker.status === 'ACTIVE').length;
+      }
+    } catch { /* retain the legacy worker count while the engine is restarting */ }
 
     // 3. Execution metrics (last 24 hours)
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);

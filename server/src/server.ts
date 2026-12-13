@@ -1,6 +1,6 @@
+import './config';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import jwt from 'jsonwebtoken';
 import prisma from './db';
 import { rateLimiter } from './middleware/rateLimiter';
@@ -11,25 +11,32 @@ import { createJob, getJobs, getJobDetails, retryJob, cancelJob } from './contro
 import { getStats, getWorkers } from './controllers/dashboardController';
 import { authenticateToken } from './middleware/auth';
 import { schedulerService } from './services/scheduler';
-
-dotenv.config();
+import { submitWorkflow, listWorkflows, getWorkflow, getWorkflowEvents, cancelWorkflow, listOrchestratorWorkers } from './controllers/workflowController';
+import { JWT_SECRET } from './config';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
-app.use(cors());
-app.use(express.json());
+app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173' }));
+app.use(express.json({ limit: '20mb' }));
 
 // Request logging middleware
 app.use((req, _res, next) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
   next();
 });
 
 // Health check
-app.get('/health', (_req: Request, res: Response) => {
-  res.json({ status: 'OK', timestamp: new Date() });
+app.get('/health', async (_req: Request, res: Response) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    const engine = await fetch(`${(process.env.ENGINE_URL || 'http://localhost:7000').replace(/\/$/, '')}/health`, { signal: AbortSignal.timeout(3000) });
+    if (!engine.ok) throw new Error('workflow engine unhealthy');
+    return res.json({ status: 'OK', timestamp: new Date() });
+  } catch {
+    return res.status(503).json({ status: 'DEGRADED', timestamp: new Date() });
+  }
 });
 
 // Public Auth routes
@@ -54,13 +61,19 @@ app.get('/api/jobs/:id', authenticateToken as any, getJobDetails as any);
 app.post('/api/jobs/:id/retry', authenticateToken as any, retryJob as any);
 app.post('/api/jobs/:id/cancel', authenticateToken as any, cancelJob as any);
 
+app.post('/api/workflows', authenticateToken as any, rateLimiter as any, submitWorkflow as any);
+app.get('/api/workflows', authenticateToken as any, listWorkflows as any);
+app.get('/api/workflows/:id', authenticateToken as any, getWorkflow as any);
+app.get('/api/workflows/:id/events', authenticateToken as any, getWorkflowEvents as any);
+app.post('/api/workflows/:id/cancel', authenticateToken as any, cancelWorkflow as any);
+app.get('/api/workers', authenticateToken as any, listOrchestratorWorkers as any);
+
 app.get('/api/dashboard/stats', authenticateToken as any, getStats as any);
 app.get('/api/dashboard/workers', authenticateToken as any, getWorkers as any);
 
 // Server-Sent Events (SSE) streaming endpoint
 let sseClients: any[] = [];
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-key-123';
-
+let nextSseClientId = 1;
 app.get('/api/dashboard/stream', (req: Request, res: Response) => {
   const token = req.query.token as string;
   const projectId = req.query.projectId as string;
@@ -69,9 +82,16 @@ app.get('/api/dashboard/stream', (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Token and projectId are required' });
   }
 
-  jwt.verify(token, JWT_SECRET, (err: any) => {
+  jwt.verify(token, JWT_SECRET, async (err: any, decoded: any) => {
     if (err) {
       return res.status(403).json({ error: 'Invalid token' });
+    }
+
+    try {
+      const project = await prisma.project.findFirst({ where: { id: projectId, ownerId: decoded.userId }, select: { id: true } });
+      if (!project) return res.status(404).json({ error: 'Project not found' });
+    } catch {
+      return res.status(503).json({ error: 'Project authorization is unavailable' });
     }
 
     res.setHeader('Content-Type', 'text/event-stream');
@@ -79,7 +99,7 @@ app.get('/api/dashboard/stream', (req: Request, res: Response) => {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders();
 
-    const client = { id: Date.now(), res, projectId };
+    const client = { id: nextSseClientId++, res, projectId };
     sseClients.push(client);
 
     // Initial ping connection message

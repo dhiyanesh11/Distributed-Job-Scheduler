@@ -26,6 +26,39 @@ export class SchedulerService {
     try {
       const now = new Date();
 
+      // Reclaim work abandoned by a crashed worker. The conditional update makes
+      // recovery safe when more than one scheduler process is running.
+      const expiredLeases = await prisma.job.findMany({
+        where: { status: { in: ['CLAIMED', 'RUNNING'] }, leaseUntil: { lte: now } },
+      });
+      for (const job of expiredLeases) {
+        const nextAttempt = job.retryCount + 1;
+        const exhausted = nextAttempt > job.maxRetries;
+        const recovered = await prisma.job.updateMany({
+          where: { id: job.id, status: { in: ['CLAIMED', 'RUNNING'] }, leaseUntil: { lte: now } },
+          data: {
+            status: exhausted ? 'FAILED' : 'SCHEDULED',
+            retryCount: exhausted ? job.retryCount : nextAttempt,
+            runAt: exhausted ? null : new Date(now.getTime() + 1_000),
+            claimedByWorkerId: null,
+            claimToken: null,
+            leaseUntil: null,
+            ...(exhausted ? { failureSummary: 'Worker lease expired and retry limit was reached.' } : {}),
+          },
+        });
+        if (recovered.count) {
+          await prisma.jobLog.create({
+            data: {
+              jobId: job.id,
+              level: exhausted ? 'ERROR' : 'WARN',
+              message: exhausted
+                ? 'Worker lease expired; retry limit reached and job marked FAILED.'
+                : `Worker lease expired; task returned to retry queue (attempt ${nextAttempt}).`,
+            },
+          });
+        }
+      }
+
       // Find all scheduled jobs whose run time has passed
       const overdueJobs = await prisma.job.findMany({
         where: {

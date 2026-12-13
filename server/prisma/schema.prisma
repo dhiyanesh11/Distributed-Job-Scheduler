@@ -1,6 +1,6 @@
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 generator client {
@@ -67,6 +67,7 @@ model Job {
   cronExpression     String?
   runAt              DateTime?      // For delayed, scheduled, and recurring jobs
   claimToken         String?
+  leaseUntil         DateTime?
   claimedByWorkerId  String?
   worker             Worker?        @relation(fields: [claimedByWorkerId], references: [id])
   retryCount         Int            @default(0)

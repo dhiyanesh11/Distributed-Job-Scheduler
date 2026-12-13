@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Play, Pause, Settings, RefreshCw, AlertTriangle } from 'lucide-react';
+import { API_BASE } from '../api';
 
 interface QueueManagerProps {
   token: string;
@@ -38,7 +39,7 @@ export const QueueManager: React.FC<QueueManagerProps> = ({ token, projectId, us
   const fetchData = async () => {
     try {
       // 1. Fetch queues
-      const queueRes = await fetch(`http://localhost:5000/api/queues?projectId=${projectId}`, {
+      const queueRes = await fetch(`${API_BASE}/api/queues?projectId=${projectId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!queueRes.ok) throw new Error('Failed to load queues');
@@ -46,7 +47,7 @@ export const QueueManager: React.FC<QueueManagerProps> = ({ token, projectId, us
       setQueues(queueData);
 
       // 2. Fetch retry policies
-      const policyRes = await fetch(`http://localhost:5000/api/queues/policies`, {
+      const policyRes = await fetch(`${API_BASE}/api/queues/policies`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!policyRes.ok) throw new Error('Failed to load policies');
@@ -71,7 +72,7 @@ export const QueueManager: React.FC<QueueManagerProps> = ({ token, projectId, us
     setActionLoading(queueId);
     const targetStatus = currentStatus === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
     try {
-      const res = await fetch(`http://localhost:5000/api/queues/${queueId}/status`, {
+      const res = await fetch(`${API_BASE}/api/queues/${queueId}/status`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -94,7 +95,7 @@ export const QueueManager: React.FC<QueueManagerProps> = ({ token, projectId, us
     setError('');
 
     try {
-      const res = await fetch(`http://localhost:5000/api/queues`, {
+      const res = await fetch(`${API_BASE}/api/queues`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -125,7 +126,7 @@ export const QueueManager: React.FC<QueueManagerProps> = ({ token, projectId, us
     setError('');
 
     try {
-      const res = await fetch(`http://localhost:5000/api/queues/policies`, {
+      const res = await fetch(`${API_BASE}/api/queues/policies`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -155,7 +156,7 @@ export const QueueManager: React.FC<QueueManagerProps> = ({ token, projectId, us
     setError('');
 
     try {
-      const res = await fetch(`http://localhost:5000/api/queues/${editingQueue.id}`, {
+      const res = await fetch(`${API_BASE}/api/queues/${editingQueue.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

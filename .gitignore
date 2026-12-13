@@ -5,6 +5,7 @@ build/
 *.db
 *.db-journal
 *.log
+*.exe
 scratch/
 .vscode/
 .DS_Store

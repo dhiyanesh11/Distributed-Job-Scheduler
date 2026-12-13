@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { API_BASE } from '../api';
 import { Mail, Lock, User, ShieldAlert, Cpu } from 'lucide-react';
 
 interface AuthProps {
@@ -23,7 +24,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
     const body = isLogin ? { email, password } : { email, password, name, role };
 
     try {
-      const response = await fetch(`http://localhost:5000${endpoint}`, {
+      const response = await fetch(`${API_BASE}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -50,7 +51,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
           <div style={styles.logoIcon}>
             <Cpu size={28} color="#00f2fe" />
           </div>
-          <h1 style={styles.title}>CODITY SCHEDULER</h1>
+          <h1 style={styles.title}>DURABLE WORKFLOW ENGINE</h1>
           <p style={styles.subtitle}>Distributed Background Execution Engine</p>
         </div>
 
@@ -139,7 +140,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
 
         <div style={styles.footer}>
           <p>
-            {isLogin ? "New to Codity Scheduler?" : "Already have an account?"}{' '}
+            {isLogin ? "New to Durable Workflow Orchestrator?" : "Already have an account?"}{' '}
             <span
               onClick={() => {
                 setIsLogin(!isLogin);

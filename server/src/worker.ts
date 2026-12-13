@@ -5,6 +5,7 @@ import prisma from './db';
 const WORKER_NAME = process.argv.find(arg => arg.startsWith('--name='))?.split('=')[1] || `Worker-${crypto.randomBytes(3).toString('hex')}`;
 const CONCURRENCY = parseInt(process.argv.find(arg => arg.startsWith('--concurrency='))?.split('=')[1] || '5');
 const TARGET_QUEUE = process.argv.find(arg => arg.startsWith('--queue='))?.split('=')[1] || null;
+const LEASE_MS = 15_000;
 const workerId = crypto.randomUUID();
 
 let runningJobs = 0;
@@ -209,6 +210,7 @@ const pollAndClaim = async () => {
           status: 'CLAIMED',
           claimedByWorkerId: workerId,
           claimToken,
+          leaseUntil: new Date(Date.now() + LEASE_MS),
         },
       });
 
@@ -232,17 +234,28 @@ const pollAndClaim = async () => {
 };
 
 // Execute job task
-const executeJob = async (job: any, _claimToken: string) => {
+const executeJob = async (job: any, claimToken: string) => {
   const startedAt = new Date();
   console.log(`[Worker] Claimed Job ${job.id} on queue "${job.queue.name}"`);
   let finalStatus = 'COMPLETED';
   let executionError: string | null = null;
 
   // Move job to RUNNING
-  await prisma.job.update({
-    where: { id: job.id },
-    data: { status: 'RUNNING' },
+  const started = await prisma.job.updateMany({
+    where: { id: job.id, status: 'CLAIMED', claimedByWorkerId: workerId, claimToken },
+    data: { status: 'RUNNING', leaseUntil: new Date(Date.now() + LEASE_MS) },
   });
+  if (!started.count) {
+    runningJobs--;
+    return;
+  }
+
+  const leaseTimer = setInterval(() => {
+    prisma.job.updateMany({
+      where: { id: job.id, status: 'RUNNING', claimedByWorkerId: workerId, claimToken },
+      data: { leaseUntil: new Date(Date.now() + LEASE_MS) },
+    }).catch(error => console.error(`[Worker] Lease renewal failed for ${job.id}:`, error));
+  }, 5_000);
 
   await prisma.jobLog.create({
     data: {
@@ -362,10 +375,11 @@ const executeJob = async (job: any, _claimToken: string) => {
     const endedAt = new Date();
     const duration = endedAt.getTime() - startedAt.getTime();
 
-    await prisma.job.update({
-      where: { id: job.id },
-      data: { status: 'COMPLETED' },
+    const completed = await prisma.job.updateMany({
+      where: { id: job.id, status: 'RUNNING', claimedByWorkerId: workerId, claimToken },
+      data: { status: 'COMPLETED', leaseUntil: null, claimedByWorkerId: null, claimToken: null },
     });
+    if (!completed.count) return;
 
     await prisma.jobExecution.create({
       data: {
@@ -429,16 +443,18 @@ const executeJob = async (job: any, _claimToken: string) => {
       const delaySec = calculateBackoff(nextAttempt, job.queue.retryPolicy);
       const runAt = new Date(Date.now() + delaySec * 1000);
 
-      await prisma.job.update({
-        where: { id: job.id },
+      const rescheduled = await prisma.job.updateMany({
+        where: { id: job.id, status: 'RUNNING', claimedByWorkerId: workerId, claimToken },
         data: {
           status: 'SCHEDULED',
           retryCount: nextAttempt,
           runAt,
           claimedByWorkerId: null,
           claimToken: null,
+          leaseUntil: null,
         },
       });
+      if (!rescheduled.count) return;
 
       await prisma.jobLog.create({
         data: {
@@ -451,13 +467,17 @@ const executeJob = async (job: any, _claimToken: string) => {
     } else {
       // Permanent failure
       const failureSummary = generateFailureSummary(errorMsg, job);
-      await prisma.job.update({
-        where: { id: job.id },
+      const failed = await prisma.job.updateMany({
+        where: { id: job.id, status: 'RUNNING', claimedByWorkerId: workerId, claimToken },
         data: { 
           status: 'FAILED',
-          failureSummary
+          failureSummary,
+          leaseUntil: null,
+          claimedByWorkerId: null,
+          claimToken: null,
         },
       });
+      if (!failed.count) return;
 
       await prisma.jobLog.create({
         data: {
@@ -473,6 +493,7 @@ const executeJob = async (job: any, _claimToken: string) => {
       }
     }
   } finally {
+    clearInterval(leaseTimer);
     runningJobs--;
     await sendHeartbeat();
 
